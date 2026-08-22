@@ -1,0 +1,4 @@
+"use client";
+import { signIn } from "next-auth/react";
+import { useState } from "react";
+export default function LoginPage() { const [error, setError] = useState(""); async function submit(formData: FormData) { const result = await signIn("credentials", { email: formData.get("email"), password: formData.get("password"), callbackUrl: "/dashboard", redirect: false }); if (result?.error) setError("Invalid email or password."); else window.location.assign("/dashboard"); } return <main className="auth"><form action={submit}><p className="eyebrow">Welcome back</p><h1>Log in to SitePulse</h1><label>Email<input name="email" type="email" required autoComplete="email" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label>{error && <p className="error">{error}</p>}<button>Log in</button><p>New to SitePulse? <a href="/register">Create an account</a></p></form></main>; }

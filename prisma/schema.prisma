@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum NotificationType {
+  DOWN
+  RECOVERY
+}
+
+enum MembershipRole {
+  OWNER
+  MEMBER
+}
+
+// TARGET: the monitored site/journey actually failed. WORKER: SitePulse's own execution failed
+// (e.g. the browser couldn't launch) — never customer-facing evidence of an outage.
+enum FailureReason {
+  TARGET
+  WORKER
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+}
+
+model Workspace {
+  id           String        @id @default(cuid())
+  name         String
+  createdAt    DateTime      @default(now())
+  memberships  Membership[]
+  monitors     Monitor[]
+  browserTests BrowserTest[]
+}
+
+model Membership {
+  id          String         @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        MembershipRole @default(OWNER)
+  createdAt   DateTime       @default(now())
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model BrowserTest {
+  id                  String           @id @default(cuid())
+  workspaceId         String
+  name                String
+  steps               Json
+  intervalSeconds     Int              @default(900)
+  failureThreshold    Int              @default(2)
+  consecutiveFailures Int              @default(0)
+  isActive            Boolean          @default(true)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  workspace           Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs                BrowserTestRun[]
+  incidents           Incident[]
+  notifications       Notification[]
+
+  @@index([workspaceId, isActive])
+}
+
+model BrowserTestRun {
+  id            String         @id @default(cuid())
+  browserTestId String
+  success       Boolean
+  durationMs    Int
+  error         String?
+  reason        FailureReason?
+  screenshotRef String?
+  timestamp     DateTime       @default(now())
+  browserTest   BrowserTest    @relation(fields: [browserTestId], references: [id], onDelete: Cascade)
+
+  @@index([browserTestId, timestamp])
+}
+
+model Monitor {
+  id                  String         @id @default(cuid())
+  workspaceId         String
+  name                String
+  url                 String
+  intervalSeconds     Int            @default(300)
+  failureThreshold    Int            @default(2)
+  consecutiveFailures Int            @default(0)
+  isActive            Boolean        @default(true)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  workspace           Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  checks              MonitorCheck[]
+  incidents           Incident[]
+  notifications       Notification[]
+
+  @@index([workspaceId, isActive])
+}
+
+model MonitorCheck {
+  id             String   @id @default(cuid())
+  monitorId      String
+  statusCode     Int?
+  responseTimeMs Int?
+  isUp           Boolean
+  checkedAt      DateTime @default(now())
+  errorMessage   String?
+  monitor        Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, checkedAt])
+}
+
+// Belongs to exactly one of Monitor or BrowserTest — enforced by a DB check constraint
+// (see migration 20260822190000_browser_test_incidents) since Prisma has no polymorphic relations.
+model Incident {
+  id            String       @id @default(cuid())
+  monitorId     String?
+  browserTestId String?
+  startedAt     DateTime     @default(now())
+  resolvedAt    DateTime?
+  reason        String?
+  monitor       Monitor?     @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  browserTest   BrowserTest? @relation(fields: [browserTestId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, resolvedAt])
+  @@index([browserTestId, resolvedAt])
+}
+
+// Belongs to exactly one of Monitor or BrowserTest — same constraint as Incident.
+model Notification {
+  id            String           @id @default(cuid())
+  monitorId     String?
+  browserTestId String?
+  type          NotificationType
+  sentAt        DateTime?
+  monitor       Monitor?         @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  browserTest   BrowserTest?     @relation(fields: [browserTestId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, type, sentAt])
+  @@index([browserTestId, type, sentAt])
+}

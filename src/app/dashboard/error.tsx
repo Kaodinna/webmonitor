@@ -1,0 +1,2 @@
+"use client";
+export default function DashboardError({ reset }: { error: Error & { digest?: string }; reset: () => void }) { return <main className="app-shell"><section className="error-state"><p className="kicker">Dashboard unavailable</p><h1>We couldn’t load your monitoring data.</h1><p>This is usually temporary. Try again in a moment.</p><button className="primary-button" onClick={reset}>Try again</button></section></main>; }
